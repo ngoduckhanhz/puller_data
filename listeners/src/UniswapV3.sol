@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity ^0.8.13;
+
+import "sim-idx-generated/Generated.sol";
+import "./types/DexTrades.sol";
+import "./utils/ERC20Metadata.sol";
+import "./DexUtils.sol";
+import "./interfaces/Uniswap/UniswapInterfaces.sol";
+import "./interfaces/IDexListener.sol";
+
+contract UniswapV3Listener is
+    UniswapV3Pool$OnSwapFunction,
+    DexUtils,
+    IDexListener
+{
+    event UniswapV3Swap(
+        uint64 chainId,
+        bytes32 transactionHash,
+        uint64 blockNumber,
+        uint64 blockTimestamp,
+        address txnOriginator,
+        address liquidityPool,
+        address recipient,
+        string dex,
+        address fromToken,
+        uint256 fromTokenAmt,
+        string fromTokenName,
+        string fromTokenSymbol,
+        uint8 fromTokenDecimals,
+        address toToken,
+        uint256 toTokenAmt,
+        string toTokenName,
+        string toTokenSymbol,
+        uint8 toTokenDecimals
+    );
+
+    function onSwapFunction(
+        FunctionContext memory ctx,
+        UniswapV3Pool$SwapFunctionInputs memory inputs,
+        UniswapV3Pool$SwapFunctionOutputs memory outputs
+    ) external override {
+        (address token0, address token1, ) = DexUtils.getUniswapV3PoolMetadata(
+            ctx.txn.call.callee()
+        );
+        (
+            string memory token0Name,
+            string memory token0Symbol,
+            uint256 token0Decimals
+        ) = getMetadata(token0);
+        (
+            string memory token1Name,
+            string memory token1Symbol,
+            uint256 token1Decimals
+        ) = getMetadata(token1);
+
+        DexTradeData memory trade;
+        address factory = IUniswapV3Pool(ctx.txn.call.callee()).factory();
+        if (factory == DexUtils.getUniswapV3Factory()) {
+            trade.dex = "UniswapV3";
+        }
+
+        if (inputs.zeroForOne) {
+            trade.fromToken = token0;
+            trade.fromTokenAmt = outputs.amount0 < 0
+                ? uint256(-outputs.amount0)
+                : uint256(outputs.amount0);
+            trade.fromTokenName = token0Name;
+            trade.fromTokenSymbol = token0Symbol;
+            trade.fromTokenDecimals = uint8(token0Decimals);
+            trade.toToken = token1;
+            trade.toTokenAmt = outputs.amount1 < 0
+                ? uint256(-outputs.amount1)
+                : uint256(outputs.amount1);
+            trade.toTokenName = token1Name;
+            trade.toTokenSymbol = token1Symbol;
+            trade.toTokenDecimals = uint8(token1Decimals);
+        } else {
+            trade.fromToken = token1;
+            trade.fromTokenAmt = outputs.amount1 < 0
+                ? uint256(-outputs.amount1)
+                : uint256(outputs.amount1);
+            trade.fromTokenName = token1Name;
+            trade.fromTokenSymbol = token1Symbol;
+            trade.fromTokenDecimals = uint8(token1Decimals);
+            trade.toToken = token0;
+            trade.toTokenAmt = outputs.amount0 < 0
+                ? uint256(-outputs.amount0)
+                : uint256(outputs.amount0);
+            trade.toTokenName = token0Name;
+            trade.toTokenSymbol = token0Symbol;
+            trade.toTokenDecimals = uint8(token0Decimals);
+        }
+
+        trade.chainId = uint64(block.chainid);
+        trade.blockNumber = uint64(block.number);
+        trade.blockTimestamp = uint64(block.timestamp);
+        trade.transactionHash = ctx.txn.hash();
+        trade.txnOriginator = tx.origin;
+        trade.recipient = inputs.recipient;
+        trade.liquidityPool = ctx.txn.call.callee();
+
+        emit DexTrade(trade);
+        emit UniswapV3Swap(
+            trade.chainId,
+            trade.transactionHash,
+            uint64(trade.blockNumber), // ép kiểu
+            uint64(trade.blockTimestamp), // ép kiểu
+            trade.txnOriginator,
+            trade.liquidityPool,
+            trade.recipient,
+            trade.dex,
+            trade.fromToken,
+            trade.fromTokenAmt,
+            trade.fromTokenName,
+            trade.fromTokenSymbol,
+            trade.fromTokenDecimals,
+            trade.toToken,
+            trade.toTokenAmt,
+            trade.toTokenName,
+            trade.toTokenSymbol,
+            trade.toTokenDecimals
+        );
+    }
+}

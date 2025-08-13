@@ -1,5 +1,12 @@
 import { eq } from "drizzle-orm";
-import { poolCreated } from "./db/schema/Listener"; // Adjust the import path as necessary
+import {
+  uniswapV2Swap,
+  uniswapV3Swap,
+  tornadoDeposit,
+  tornadoWithdrawal,
+} from "./db/schema/Listener";
+
+// Adjust the import path as necessary
 import { types, db, App, middlewares } from "@duneanalytics/sim-idx"; // Import schema to ensure it's registered
 
 const filterToken0 = types.Address.from(
